@@ -7,6 +7,20 @@ import { ptyProcesses, writeProgrammaticInput } from '../../core/pty-manager';
 import { getProvider } from '../../providers';
 import { AgentStatus, AgentCharacter } from '../../types';
 import { RouteApp, RouteContext } from './types';
+import { captureAgentOutputFromTranscript } from '../../utils/transcript-output';
+
+function enrichLastCleanOutput(agent: AgentStatus | undefined): string | undefined {
+  if (!agent) return undefined;
+  const existing = String(agent.lastCleanOutput || '').trim();
+  if (existing.length >= 80) return agent.lastCleanOutput;
+  const fromTranscript = captureAgentOutputFromTranscript(agent);
+  if (fromTranscript && fromTranscript.length > existing.length) {
+    agent.lastCleanOutput = fromTranscript;
+    saveAgents();
+    return fromTranscript;
+  }
+  return agent.lastCleanOutput;
+}
 
 export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   // GET /api/agents/:id/wait — long-poll until agent status changes
@@ -24,7 +38,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     if (currentStatus === 'completed' || currentStatus === 'error' || currentStatus === 'idle' || currentStatus === 'waiting') {
       sendJson({
         status: agent.status,
-        lastCleanOutput: agent.lastCleanOutput,
+        lastCleanOutput: enrichLastCleanOutput(agent),
         error: agent.error,
       });
       return;
@@ -40,7 +54,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const a = agents.get(agentId);
       sendJson({
         status: a?.status || 'idle',
-        lastCleanOutput: a?.lastCleanOutput,
+        lastCleanOutput: enrichLastCleanOutput(a),
         error: a?.error,
       });
     };
@@ -55,7 +69,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         const a = agents.get(agentId);
         sendJson({
           status: a?.status || 'running',
-          lastCleanOutput: a?.lastCleanOutput,
+          lastCleanOutput: enrichLastCleanOutput(a),
           timeout: true,
         });
       }
